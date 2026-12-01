@@ -1,7 +1,11 @@
+
 name: Build Floating Lyrics APK
 
 on:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -24,15 +28,28 @@ jobs:
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Instalar componentes Android
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Extrair projeto
         run: |
-          mkdir source
-          unzip -q "$(find . -maxdepth 1 -iname '*.zip' | head -n 1)" -d source
+          mkdir -p source
+          ZIP=$(find . -maxdepth 1 -iname '*.zip' | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "Arquivo ZIP do projeto não encontrado."
+            exit 1
+          fi
+          unzip -q "$ZIP" -d source
 
       - name: Compilar APK
         run: |
           cd source/FloatingLyrics
+          sed -i 's/org\.jaudiotagger:jaudiotagger:3\.0\.1/net.jthink:jaudiotagger:3.0.1/g' app/build.gradle.kts
+          grep -n jaudiotagger app/build.gradle.kts
           gradle --no-daemon assembleDebug
 
       - name: Disponibilizar APK
@@ -40,3 +57,5 @@ jobs:
         with:
           name: FloatingLyrics-APK
           path: source/FloatingLyrics/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          
