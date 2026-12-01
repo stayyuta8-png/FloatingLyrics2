@@ -28,8 +28,6 @@ jobs:
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools'
 
       - name: Instalar componentes Android
         run: |
@@ -38,18 +36,23 @@ jobs:
       - name: Extrair projeto
         run: |
           mkdir -p source
-          ZIP=$(find . -maxdepth 1 -iname '*.zip' | head -n 1)
+          ZIP=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
           if [ -z "$ZIP" ]; then
-            echo "Arquivo ZIP do projeto não encontrado."
+            echo "ZIP do projeto não encontrado"
             exit 1
           fi
           unzip -q "$ZIP" -d source
 
-      - name: Compilar APK
+      - name: Corrigir dependência
         run: |
           cd source/FloatingLyrics
           sed -i 's/org\.jaudiotagger:jaudiotagger:3\.0\.1/net.jthink:jaudiotagger:3.0.1/g' app/build.gradle.kts
+          echo "Dependência encontrada:"
           grep -n jaudiotagger app/build.gradle.kts
+
+      - name: Compilar APK
+        run: |
+          cd source/FloatingLyrics
           gradle --no-daemon assembleDebug
 
       - name: Disponibilizar APK
@@ -58,4 +61,3 @@ jobs:
           name: FloatingLyrics-APK
           path: source/FloatingLyrics/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          
