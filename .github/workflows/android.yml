@@ -3,16 +3,16 @@ name: Build Floating Lyrics APK
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: read
+  push:
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Baixar projeto
+      - name: Baixar repositório
         uses: actions/checkout@v4
 
       - name: Configurar Java
@@ -36,82 +36,48 @@ jobs:
       - name: Extrair projeto
         run: |
           mkdir -p source
-          ZIP=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
-          if [ -z "$ZIP" ]; then
-            echo "ZIP não encontrado"
-            exit 1
-          fi
-          unzip -q "$ZIP" -d source
-          test -d source/FloatingLyrics
+          unzip -q FloatingLyrics-source-alpha.zip -d source
 
-      - name: Corrigir dependências
+      - name: Corrigir dependência Jaudiotagger
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          root = Path("source/FloatingLyrics")
-          old = "org.jaudiotagger:jaudiotagger:3.0.1"
-          new = "net.jthink:jaudiotagger:3.0.1"
 
-          for p in root.rglob("*.gradle*"):
-              if p.is_file():
-                  s = p.read_text()
-                  if old in s:
-                      p.write_text(s.replace(old, new))
-                      print("Corrigido:", p)
+          for p in Path("source/FloatingLyrics").rglob("*.gradle*"):
+              s = p.read_text()
+              s = s.replace(
+                  "org.jaudiotagger:jaudiotagger:3.0.1",
+                  "net.jthink:jaudiotagger:3.0.1"
+              )
+              p.write_text(s)
           PY
 
-      - name: Corrigir compatibilidade Java e Kotlin
+      - name: Forçar Java e Kotlin para JVM 17
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
+          cat >> source/FloatingLyrics/app/build.gradle.kts <<'EOF'
 
-          p = Path("source/FloatingLyrics/app/build.gradle.kts")
-          s = p.read_text()
-
-          if "compileOptions {" not in s:
-              s += """
-          
+          // Compatibilidade entre Java e Kotlin
           android {
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
               }
           }
-          """
-
-          if "kotlinOptions {" not in s:
-              s += """
 
           tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
               kotlinOptions {
                   jvmTarget = "17"
               }
           }
-          """
-
-          s = s.replace(
-              "sourceCompatibility = JavaVersion.VERSION_1_8",
-              "sourceCompatibility = JavaVersion.VERSION_17"
-          )
-          s = s.replace(
-              "targetCompatibility = JavaVersion.VERSION_1_8",
-              "targetCompatibility = JavaVersion.VERSION_17"
-          )
-          s = s.replace('jvmTarget = "1.8"', 'jvmTarget = "17"')
-
-          p.write_text(s)
-          print("Configuração Java/Kotlin atualizada.")
-          PY
+          EOF
 
       - name: Compilar APK
         run: |
           cd source/FloatingLyrics
           gradle --no-daemon assembleDebug
 
-      - name: Disponibilizar APK
+      - name: Enviar APK
         uses: actions/upload-artifact@v4
         with:
           name: FloatingLyrics-APK
           path: source/FloatingLyrics/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          
